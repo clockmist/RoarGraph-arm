@@ -6,8 +6,32 @@
 #ifndef EFANNA2E_DISTANCE_H
 #define EFANNA2E_DISTANCE_H
 
-#include <immintrin.h>
-#include <x86intrin.h>
+// #include <immintrin.h>
+// #include <x86intrin.h>
+
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__)
+  #include <immintrin.h>
+  #include <x86intrin.h>
+#else
+  
+    // SIMDE_ENABLE_NATIVE_ALIASES
+    #ifndef SIMDE_ENABLE_NATIVE_ALIASES
+    #define SIMDE_ENABLE_NATIVE_ALIASES
+    #endif  
+    #ifndef SIMDE_X86_SSE_ENABLE_NATIVE_ALIASES
+    #define SIMDE_X86_SSE_ENABLE_NATIVE_ALIASES
+    #endif
+   
+
+    #include "simde/x86/sse2.h"
+    #include "simde/x86/sse4.1.h"
+    #include "simde/x86/avx.h"
+    #include "simde/x86/avx2.h"
+    #include "simde/x86/fma.h"
+  
+    #include "simde/x86/avx512.h"
+  
+#endif
 
 #include <iostream>
 
@@ -106,6 +130,7 @@ class DistanceInnerProduct : public Distance {
         // cannot use AVX2 _mm_mask_set1_epi32
     }
     float compare(const float *a, const float *b, unsigned size) const {
+        float result = 0.0f; 
 
 #ifdef __GNUC__
 #ifdef __AVX__

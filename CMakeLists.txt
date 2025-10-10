@@ -1,10 +1,24 @@
 cmake_minimum_required(VERSION 3.17)
 
 project(efanna2e)
-add_subdirectory(thirdparty/DiskANN)
+
+
 include_directories(${PROJECT_SOURCE_DIR}/include)
 include_directories(${PROJECT_SOURCE_DIR}/thirdparty/robin-map/include)
+include_directories(${PROJECT_SOURCE_DIR}/thirdparty/simde)
+
+# --- SIMDe: header-only shim for x86 intrinsics on non-x86 ---
+add_library(simde INTERFACE)
+target_include_directories(simde INTERFACE ${PROJECT_SOURCE_DIR}/thirdparty/simde)
+# 在 aarch64 上启用“原名别名”，让 _mm*/_mm256* 这类名字不需要逐一替换
+if (CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|ARM64")
+  target_compile_definitions(simde INTERFACE SIMDE_ENABLE_NATIVE_ALIASES)
+  
+endif()
+
 add_subdirectory(thirdparty/robin-map)
+add_subdirectory(thirdparty/DiskANN)
+
 set(Boost_INCLUDEDIRS "/usr/include/boost")
 set(Boost_ROOT "/usr/include")
 set(Boost_DIR "/usr/include/boost")

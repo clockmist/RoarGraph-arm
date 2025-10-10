@@ -11,7 +11,25 @@
 #include <fstream>
 #include <iostream>
 #include <random>
-#include <xmmintrin.h>
+
+// #include <xmmintrin.h>
+
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__)
+    #include <xmmintrin.h>
+#else
+    // SIMDE_ENABLE_NATIVE_ALIASES
+    #ifndef SIMDE_ENABLE_NATIVE_ALIASES
+    #define SIMDE_ENABLE_NATIVE_ALIASES
+    #endif
+    #ifndef SIMDE_X86_SSE_ENABLE_NATIVE_ALIASES
+    #define SIMDE_X86_SSE_ENABLE_NATIVE_ALIASES
+    #endif
+
+    #include "simde/x86/sse.h"
+    #include "simde/x86/sse2.h"
+
+#endif
+
 #ifdef __APPLE__
 #else
 #include <malloc.h>
@@ -35,17 +53,30 @@ static void GenRandom(std::mt19937 &rng, unsigned *addr, unsigned size, unsigned
 }
 
 inline float *data_align(float *data_ori, unsigned point_num, unsigned &dim) {
-#ifdef __GNUC__
-#ifdef __AVX__
-#define DATA_ALIGN_FACTOR 8
+// #ifdef __GNUC__
+// #ifdef __AVX__
+// #define DATA_ALIGN_FACTOR 8
+// #else
+// #ifdef __SSE2__
+// #define DATA_ALIGN_FACTOR 4
+// #else
+// #define DATA_ALIGN_FACTOR 1
+// #endif
+// #endif
+// #endif
+
+#if defined(__AVX512F__)
+  #define DATA_ALIGN_FACTOR 16   // 512-bit / 32-bit-float = 16
+#elif defined(__AVX__) || defined(__AVX2__)
+  #define DATA_ALIGN_FACTOR 8    // 256-bit -> 8 floats
+#elif defined(__SSE2__) || defined(__x86_64__) || defined(_M_X64) || defined(__i386__)
+  #define DATA_ALIGN_FACTOR 4    // 128-bit -> 4 floats
+#elif defined(__aarch64__) || defined(__ARM_NEON)
+  #define DATA_ALIGN_FACTOR 4    // NEON 128-bit -> 4 floats
 #else
-#ifdef __SSE2__
-#define DATA_ALIGN_FACTOR 4
-#else
-#define DATA_ALIGN_FACTOR 1
+  #define DATA_ALIGN_FACTOR 1
 #endif
-#endif
-#endif
+
 
     // std::cout << "align with : "<<DATA_ALIGN_FACTOR << std::endl;
     float *data_new = 0;
