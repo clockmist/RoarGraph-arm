@@ -33,6 +33,8 @@
   
 #endif
 
+#define __AVX__ 1
+
 #include <iostream>
 
 namespace efanna2e {
