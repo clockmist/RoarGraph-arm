@@ -52,20 +52,17 @@ else()
   find_package(BLAS REQUIRED)
   find_package(LAPACK REQUIRED)
   # LAPACKE：优先 pkg-config，失败则直接找库
-  find_package(PkgConfig QUIET)
-  if (PkgConfig_FOUND)
-    pkg_check_modules(LAPACKE lapacke)
-  endif()
-  if (LAPACKE_FOUND)
-    set(_LAPACKE_LIBS ${LAPACKE_LIBRARIES})
-  else()
-    find_library(LAPACKE_LIB NAMES lapacke REQUIRED)
-    set(_LAPACKE_LIBS ${LAPACKE_LIB})
-  endif()
+  find_library(LAPACKE_LIB NAMES lapacke REQUIRED)
+  set(_LAPACKE_LIBS ${LAPACKE_LIB})
   set(_LINALG_LIBS
       ${BLAS_LIBRARIES}      # e.g. -lopenblas
       ${_LAPACKE_LIBS}       # -llapacke
       ${LAPACK_LIBRARIES})   # -llapack
+  # ---- Force DiskANN's expected LAPACKELIB (fix -l@LAPACKELIB@) ----
+  set(LAPACKELIB "lapacke" CACHE STRING "DiskANN LAPACKE lib name" FORCE)
+
+  set(BLAS_LIBRARIES   "${BLAS_LIBRARIES}"   CACHE STRING "BLAS libs" FORCE)
+  set(LAPACK_LIBRARIES "${LAPACK_LIBRARIES}" CACHE STRING "LAPACK libs" FORCE)
   message(STATUS "Using OpenBLAS/LAPACK/LAPACKE for linear algebra")
 endif()
 
