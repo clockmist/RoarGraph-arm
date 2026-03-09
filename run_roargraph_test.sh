@@ -1,6 +1,6 @@
 mkdir -p build
 cd build
-cmake .. -DCMAKE_BUILD_TYPE=Release && make -j
+# cmake .. -DCMAKE_BUILD_TYPE=Release && make -j
 prefix=../data/t2i-10M
 ./tests/test_build_roargraph --data_type float --dist ip \
 --base_data_path ${prefix}/base.10M.fbin  \

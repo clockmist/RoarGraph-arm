@@ -20,7 +20,6 @@ We use zenodo `https://zenodo.org/` to publish research data and indexes files o
 ```
 cmake >= 3.24
 g++ >= 9.4
-CPU supports AVX-512(or CPU supports NEON)
 
 Python >= 3.8
 Python package:
@@ -41,10 +40,6 @@ git clone --recursive https://github.com/clockmist/RoarGraph-arm.git
 The script will download datasets used in the paper and save them in the `./data` directory.
 - dataset name:
     - t2i-10M
-    - laion-10M
-    - webvid-2.5M
-
-Taking the yandex text-to-image dataset as an example.
 
 ```bash
 bash prepare_data.sh t2i-10M
@@ -54,7 +49,7 @@ bash prepare_data.sh t2i-10M
 ```bash
 mkdir -p build
 cd build
-cmake .. -DCMAKE_BUILD_TYPE=Release && make -j
+sh ../run_roargraph_build.sh
 ```
 
 
@@ -88,7 +83,6 @@ Otherwise, you can slice the training query set and use 10% of it to save much t
 - T: number of threads employed to construct the graph.
 ```bash
 cd build
-cmake .. -DCMAKE_BUILD_TYPE=Release && make -j
 prefix=../data/t2i-10M
 ./tests/test_build_roargraph --data_type float --dist ip \
 --base_data_path ${prefix}/base.10M.fbin  \
@@ -116,7 +110,7 @@ prefix=../data/t2i-10M
 --projection_index_save_path ${prefix}/t2i_10M_roar.index \
 --gt_path ${prefix}/gt.10k.ibin  \
 --query_path ${prefix}/query.10k.fbin \
---L_pq 10 15 20 25 30 35 40 45 50 55 60 65 70 75 80 85 90 95 100 110 120 130 140 150 160 170 180 190 200 220 240 260 280 300 350 400 450 500 550 600 650 700 750 800 900 1000 1100 1200 1300 1400 1500 1600 1700 1800 1900 2000 \
+--L_pq 10 15 20 25 30 35 40 45 50 55 60 65 70 75 80 85 90 95 100 110 120 130 140 150 160 170 180 190 200 220 240 260 280 300 350 400 450 500 \
 --k ${topk}  -T ${num_threads} \
 --evaluation_save_path ${prefix}/test_search_t2i_10M_top${topk}_T${num_threads}.csv
 ```
