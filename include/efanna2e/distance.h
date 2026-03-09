@@ -9,6 +9,8 @@
 // #include <immintrin.h>
 // #include <x86intrin.h>
 
+#include <arm_sve.h> 
+
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__)
   #include <immintrin.h>
   #include <x86intrin.h>
@@ -116,7 +118,7 @@ class DistanceL2 : public Distance {
 };
 
 class DistanceInnerProduct : public Distance {
-   public:
+public:
     static inline __m128 masked_read(int d, const float *x) {
         // assert(0 <= d && d < 4);
         __attribute__((__aligned__(16))) float buf[4] = {0, 0, 0, 0};
@@ -131,7 +133,25 @@ class DistanceInnerProduct : public Distance {
         return _mm_load_ps(buf);
         // cannot use AVX2 _mm_mask_set1_epi32
     }
+
+    static inline svfloat32_t sve_masked_read(unsigned d, const float *x) {
+        if (d == 0) return svdup_f32(0.0f);
+        
+        svbool_t pg = svwhilelt_b32(0u, d);
+        
+        float temp[16] = {0}; 
+        for (unsigned i = 0; i < d; i++) {
+            temp[i] = x[i];
+        }
+        
+        return svld1_f32(pg, temp);
+    }
+
     float compare(const float *a, const float *b, unsigned size) const {
+        // ========== SVE版本 ==========
+#ifdef __ARM_FEATURE_SVE
+        return sve_compare_optimized(a, b, size);
+#else
         float result = 0.0f; 
 
 #ifdef __GNUC__
@@ -145,10 +165,10 @@ class DistanceInnerProduct : public Distance {
 #else
 #ifdef __SSE2__
 #define SSE_DOT(addr1, addr2, dest, tmp1, tmp2) \
-    tmp1 = _mm128_loadu_ps(addr1);              \
-    tmp2 = _mm128_loadu_ps(addr2);              \
-    tmp1 = _mm128_mul_ps(tmp1, tmp2);           \
-    dest = _mm128_add_ps(dest, tmp1);
+    tmp1 = _mm_loadu_ps(addr1);              \
+    tmp2 = _mm_loadu_ps(addr2);              \
+    tmp1 = _mm_mul_ps(tmp1, tmp2);           \
+    dest = _mm_add_ps(dest, tmp1);
         __m128 sum;
         __m128 l0, l1, l2, l3;
         __m128 r0, r1, r2, r3;
@@ -248,8 +268,159 @@ class DistanceInnerProduct : public Distance {
         msum2 = _mm_hadd_ps(msum2, msum2);
         msum2 = _mm_hadd_ps(msum2, msum2);
         return -1.0 * _mm_cvtss_f32(msum2);
-        // return result;
+#endif
     }
+
+private:
+#ifdef __ARM_FEATURE_SVE
+    // 多个累加器和循环展开
+    float sve_compare_optimized(const float *a, const float *b, unsigned size) const {
+        unsigned vl = svcntw();
+        
+        svfloat32_t sum_vec0 = svdup_f32(0.0f);
+        svfloat32_t sum_vec1 = svdup_f32(0.0f);
+        svfloat32_t sum_vec2 = svdup_f32(0.0f);
+        svfloat32_t sum_vec3 = svdup_f32(0.0f);
+        
+        unsigned i = 0;
+        unsigned unroll_factor = 4; 
+        
+        // 创建真谓词用于完整向量
+        svbool_t pg_all = svptrue_b32();
+        
+        // ========== 主循环：展开4次 ==========
+        for (; i + vl * unroll_factor <= size; i += vl * unroll_factor) {
+            // 加载和计算第一组
+            svfloat32_t va0 = svld1_f32(pg_all, a + i);
+            svfloat32_t vb0 = svld1_f32(pg_all, b + i);
+            sum_vec0 = svmla_f32_m(pg_all, sum_vec0, va0, vb0);
+            
+            // 加载和计算第二组
+            svfloat32_t va1 = svld1_f32(pg_all, a + i + vl);
+            svfloat32_t vb1 = svld1_f32(pg_all, b + i + vl);
+            sum_vec1 = svmla_f32_m(pg_all, sum_vec1, va1, vb1);
+            
+            // 加载和计算第三组
+            svfloat32_t va2 = svld1_f32(pg_all, a + i + 2 * vl);
+            svfloat32_t vb2 = svld1_f32(pg_all, b + i + 2 * vl);
+            sum_vec2 = svmla_f32_m(pg_all, sum_vec2, va2, vb2);
+            
+            // 加载和计算第四组
+            svfloat32_t va3 = svld1_f32(pg_all, a + i + 3 * vl);
+            svfloat32_t vb3 = svld1_f32(pg_all, b + i + 3 * vl);
+            sum_vec3 = svmla_f32_m(pg_all, sum_vec3, va3, vb3);
+        }
+        
+        // ========== 处理剩余完整向量 ==========
+        for (; i + vl <= size; i += vl) {
+            svfloat32_t va = svld1_f32(pg_all, a + i);
+            svfloat32_t vb = svld1_f32(pg_all, b + i);
+            sum_vec0 = svmla_f32_m(pg_all, sum_vec0, va, vb);
+        }
+        
+        // ========== 处理尾部元素 ==========
+        if (i < size) {
+            svbool_t pg_tail = svwhilelt_b32(i, size);
+            
+            svfloat32_t va_tail = svld1_f32(pg_tail, a + i);
+            svfloat32_t vb_tail = svld1_f32(pg_tail, b + i);
+            
+            sum_vec0 = svmla_f32_m(pg_tail, sum_vec0, va_tail, vb_tail);
+        }
+        
+        // ========== 合并所有累加器 ==========
+        sum_vec0 = svadd_f32_m(pg_all, sum_vec0, sum_vec1);
+        sum_vec2 = svadd_f32_m(pg_all, sum_vec2, sum_vec3);
+        sum_vec0 = svadd_f32_m(pg_all, sum_vec0, sum_vec2);
+        
+        float sum = svaddv_f32(pg_all, sum_vec0);
+        
+        return -1.0 * sum;
+    }
+
+    float sve_compare_simple(const float *a, const float *b, unsigned size) const {
+        unsigned vl = svcntw();
+        svfloat32_t sum_vec = svdup_f32(0.0f);
+        svbool_t pg_all = svptrue_b32();
+        
+        unsigned i = 0;
+        
+        // 主循环：处理完整向量
+        for (; i + vl <= size; i += vl) {
+            svfloat32_t va = svld1_f32(pg_all, a + i);
+            svfloat32_t vb = svld1_f32(pg_all, b + i);
+            sum_vec = svmla_f32_m(pg_all, sum_vec, va, vb);
+        }
+        
+        // 处理尾部元素
+        if (i < size) {
+            svbool_t pg_tail = svwhilelt_b32(i, size);
+            svfloat32_t va_tail = svld1_f32(pg_tail, a + i);
+            svfloat32_t vb_tail = svld1_f32(pg_tail, b + i);
+            sum_vec = svmla_f32_m(pg_tail, sum_vec, va_tail, vb_tail);
+        }
+        
+        float sum = svaddv_f32(pg_all, sum_vec);
+        return -1.0 * sum;
+    }
+
+    float sve_compare_large_vector(const float *a, const float *b, unsigned size) const {
+        unsigned vl = svcntw();
+        
+        // 根据向量长度选择不同策略
+        if (vl >= 16) {  // 大向量
+            return sve_compare_with_prefetch(a, b, size);
+        } else if (vl >= 8) {  // 中等向量
+            return sve_compare_optimized(a, b, size);
+        } else {  // 小向量
+            return sve_compare_simple(a, b, size);
+        }
+    }
+
+    float sve_compare_with_prefetch(const float *a, const float *b, unsigned size) const {
+        unsigned vl = svcntw();
+        svfloat32_t sum_vec0 = svdup_f32(0.0f);
+        svfloat32_t sum_vec1 = svdup_f32(0.0f);
+        
+        svbool_t pg_all = svptrue_b32();
+        unsigned i = 0;
+        
+        const int prefetch_distance = 4 * vl;
+        
+        for (; i + 2 * vl <= size; i += 2 * vl) {
+            if (i + prefetch_distance < size) {
+                __builtin_prefetch(a + i + prefetch_distance, 0, 3);
+                __builtin_prefetch(b + i + prefetch_distance, 0, 3);
+            }
+            
+            svfloat32_t va0 = svld1_f32(pg_all, a + i);
+            svfloat32_t vb0 = svld1_f32(pg_all, b + i);
+            sum_vec0 = svmla_f32_m(pg_all, sum_vec0, va0, vb0);
+            
+            svfloat32_t va1 = svld1_f32(pg_all, a + i + vl);
+            svfloat32_t vb1 = svld1_f32(pg_all, b + i + vl);
+            sum_vec1 = svmla_f32_m(pg_all, sum_vec1, va1, vb1);
+        }
+        
+        for (; i + vl <= size; i += vl) {
+            svfloat32_t va = svld1_f32(pg_all, a + i);
+            svfloat32_t vb = svld1_f32(pg_all, b + i);
+            sum_vec0 = svmla_f32_m(pg_all, sum_vec0, va, vb);
+        }
+        
+        if (i < size) {
+            svbool_t pg_tail = svwhilelt_b32(i, size);
+            svfloat32_t va_tail = svld1_f32(pg_tail, a + i);
+            svfloat32_t vb_tail = svld1_f32(pg_tail, b + i);
+            sum_vec0 = svmla_f32_m(pg_tail, sum_vec0, va_tail, vb_tail);
+        }
+        
+        sum_vec0 = svadd_f32_m(pg_all, sum_vec0, sum_vec1);
+        
+        float sum = svaddv_f32(pg_all, sum_vec0);
+        return -1.0 * sum;
+    }
+#endif
 };
 class DistanceFastL2 : public DistanceInnerProduct {
    public:

@@ -14,7 +14,7 @@ include_directories(${PROJECT_SOURCE_DIR}/thirdparty/simde)
 # --- SIMDe: header-only shim for x86 intrinsics on non-x86 ---
 add_library(simde INTERFACE)
 target_include_directories(simde INTERFACE ${PROJECT_SOURCE_DIR}/thirdparty/simde)
-# 在 aarch64 上启用“原名别名”，让 _mm*/_mm256* 这类名字不需要逐一替换
+
 if (CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|ARM64")
   target_compile_definitions(simde INTERFACE SIMDE_ENABLE_NATIVE_ALIASES)
   
@@ -68,10 +68,10 @@ endif()
 
 
 set(CMAKE_CXX_STANDARD 14)
-# set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -g -DDEBUG -Wall -Wextra -march=native -mtune=native -fsanitize=address -lasan -fsanitize=leak")
-set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -g -DDEBUG -Wall -Wextra -march=native -mtune=native")
-set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -Ofast -DNDEBUG -march=native -mtune=native -ftree-vectorize -Wall -DINFO")
-# add_definitions (-std=c++14 -O3 -lboost -march=native -Wall -DINFO)
+# set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -g -DDEBUG -Wall -Wextra -march=armv8-a+sve  -mtune=native -fsanitize=address -lasan -fsanitize=leak")
+set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -g -DDEBUG -Wall -Wextra -march=armv8-a+sve  -mtune=native")
+set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -Ofast -DNDEBUG -march=armv8-a+sve  -mtune=native -ftree-vectorize -Wall -DINFO")
+# add_definitions (-std=c++14 -O3 -lboost -march=armv8-a+sve  -Wall -DINFO)
 
 add_subdirectory(thirdparty/DiskANN)
 

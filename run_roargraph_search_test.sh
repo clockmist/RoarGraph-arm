@@ -1,5 +1,5 @@
-num_threads=1
-topk=1
+num_threads=16
+topk=10
 
 prefix=../data/t2i-10M
 ./tests/test_search_roargraph --data_type float \

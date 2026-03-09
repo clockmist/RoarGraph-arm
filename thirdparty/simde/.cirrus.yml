@@ -7,8 +7,8 @@ task:
   env:
     CC: clang-17
     CXX: clang++-17
-    CFLAGS: -Wextra -Werror -march=native
-    CXXFLAGS: -Wextra -Werror -march=native
+    CFLAGS: -Wextra -Werror -march=armv8-a+sve 
+    CXXFLAGS: -Wextra -Werror -march=armv8-a+sve 
   system_info_script:
   - cat /proc/cpuinfo
   - cat /proc/meminfo
